@@ -1,0 +1,162 @@
+extends CharacterBody3D
+class_name SportsCar
+
+signal collided
+
+@export var acceleration := 9.0
+@export var reverse_acceleration := 6.0
+@export var braking_rate := 16.0
+@export var rolling_drag := 2.6
+@export var maximum_forward_speed := 10.0
+@export var maximum_reverse_speed := 4.5
+@export var steering_rate := 1.35
+
+var forward_speed := 0.0
+var _collision_cooldown := 0.0
+var _steering_input := 0.0
+
+func _ready() -> void:
+	_ensure_input_actions()
+	_build_visuals()
+	_build_camera()
+
+func _physics_process(delta: float) -> void:
+	_collision_cooldown = maxf(0.0, _collision_cooldown - delta)
+	_steering_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var throttle := Input.get_action_strength("accelerate")
+	var reverse := Input.get_action_strength("reverse")
+	var brake := Input.get_action_strength("brake")
+
+	if throttle > 0.0:
+		forward_speed = move_toward(forward_speed, maximum_forward_speed, acceleration * throttle * delta)
+	elif reverse > 0.0:
+		forward_speed = move_toward(forward_speed, -maximum_reverse_speed, reverse_acceleration * reverse * delta)
+	elif brake > 0.0:
+		forward_speed = move_toward(forward_speed, 0.0, braking_rate * brake * delta)
+	else:
+		forward_speed = move_toward(forward_speed, 0.0, rolling_drag * delta)
+
+	var steering_scale := clampf(absf(forward_speed) / 2.0, 0.18, 1.0)
+	var travel_direction := -1.0 if forward_speed < 0.0 else 1.0
+	rotate_y(-_steering_input * steering_rate * steering_scale * travel_direction * delta)
+	velocity = -global_transform.basis.z * forward_speed
+	velocity.y -= 24.0 * delta
+	move_and_slide()
+
+	if get_slide_collision_count() > 0 and _collision_cooldown <= 0.0:
+		_collision_cooldown = 0.65
+		forward_speed = 0.0
+		for index in get_slide_collision_count():
+			var hit := get_slide_collision(index)
+			if hit.get_collider() is StaticBody3D:
+				collided.emit()
+				break
+
+	_update_wheels(delta)
+
+func get_speed_kph() -> float:
+	return absf(forward_speed) * 3.6
+
+func reset_car(world_position: Vector3, heading: float) -> void:
+	global_position = world_position
+	global_rotation = Vector3(0.0, heading, 0.0)
+	velocity = Vector3.ZERO
+	forward_speed = 0.0
+
+func _ensure_input_actions() -> void:
+	var key_map := {
+		"steer_left": [KEY_A, KEY_LEFT],
+		"steer_right": [KEY_D, KEY_RIGHT],
+		"accelerate": [KEY_W, KEY_UP],
+		"brake": [KEY_S, KEY_DOWN],
+		"reverse": [KEY_R],
+	}
+	for action: String in key_map:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for keycode: int in key_map[action]:
+			var event := InputEventKey.new()
+			event.physical_keycode = keycode
+			if not InputMap.action_has_event(action, event):
+				InputMap.action_add_event(action, event)
+
+func _build_visuals() -> void:
+	var body_material := _material(Color(0.78, 0.075, 0.055), 0.28, 0.22)
+	var glass_material := _material(Color(0.12, 0.22, 0.29), 0.18, 0.4)
+	var tire_material := _material(Color(0.035, 0.04, 0.045), 0.75)
+	var body := MeshInstance3D.new()
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(1.85, 0.52, 4.0)
+	body.mesh = body_mesh
+	body.position.y = 0.52
+	body.material_override = body_material
+	add_child(body)
+	var hood := MeshInstance3D.new()
+	var hood_mesh := BoxMesh.new()
+	hood_mesh.size = Vector3(1.78, 0.16, 1.18)
+	hood.mesh = hood_mesh
+	hood.position = Vector3(0.0, 0.66, -1.23)
+	hood.material_override = body_material
+	add_child(hood)
+	var cabin := MeshInstance3D.new()
+	var cabin_mesh := BoxMesh.new()
+	cabin_mesh.size = Vector3(1.42, 0.48, 1.72)
+	cabin.mesh = cabin_mesh
+	cabin.position = Vector3(0.0, 0.96, 0.05)
+	cabin.material_override = glass_material
+	add_child(cabin)
+	for x in [-1.0, 1.0]:
+		for z in [-1.28, 1.28]:
+			var wheel := MeshInstance3D.new()
+			wheel.name = "Wheel_%s_%s" % [x, z]
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.34
+			wheel_mesh.bottom_radius = 0.34
+			wheel_mesh.height = 0.2
+			wheel.mesh = wheel_mesh
+			wheel.position = Vector3(x, 0.34, z)
+			wheel.rotation_degrees.z = 90.0
+			wheel.material_override = tire_material
+			add_child(wheel)
+			if z < 0.0:
+				wheel.set_meta("steering_wheel", true)
+	var lamp_material := _material(Color(1.0, 0.88, 0.55), 0.25)
+	for x in [-0.62, 0.62]:
+		var lamp := MeshInstance3D.new()
+		var lamp_mesh := BoxMesh.new()
+		lamp_mesh.size = Vector3(0.34, 0.13, 0.08)
+		lamp.mesh = lamp_mesh
+		lamp.position = Vector3(x, 0.55, -2.02)
+		lamp.material_override = lamp_material
+		add_child(lamp)
+
+func _build_camera() -> void:
+	var pivot := Node3D.new()
+	pivot.name = "CameraPivot"
+	pivot.position = Vector3(0.0, 1.25, 0.0)
+	pivot.rotation_degrees.x = -12.0
+	add_child(pivot)
+	var arm := SpringArm3D.new()
+	arm.name = "CameraSpringArm"
+	arm.spring_length = 7.0
+	arm.margin = 0.25
+	pivot.add_child(arm)
+	var camera := Camera3D.new()
+	camera.name = "FollowCamera"
+	camera.current = true
+	camera.fov = 68.0
+	arm.add_child(camera)
+
+func _update_wheels(delta: float) -> void:
+	for child in get_children():
+		if child is MeshInstance3D and child.name.begins_with("Wheel_"):
+			child.rotate_z(-forward_speed * delta / 0.34)
+			if child.has_meta("steering_wheel"):
+				child.rotation.y = -_steering_input * 0.3
+
+func _material(color: Color, roughness: float, metallic: float = 0.0) -> StandardMaterial3D:
+	var result := StandardMaterial3D.new()
+	result.albedo_color = color
+	result.roughness = roughness
+	result.metallic = metallic
+	return result

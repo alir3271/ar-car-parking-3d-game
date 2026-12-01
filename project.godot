@@ -1,0 +1,17 @@
+; AR is the studio brand, not augmented reality. No camera or AR permissions are used.
+[application]
+config/name="AR Car Parking 3D"
+run/main_scene="res://scenes/gameplay/parking_lot.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
