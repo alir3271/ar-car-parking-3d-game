@@ -15,11 +15,6 @@ var forward_speed := 0.0
 var _collision_cooldown := 0.0
 var _steering_input := 0.0
 
-func _ready() -> void:
-	_ensure_input_actions()
-	_build_visuals()
-	_build_camera()
-
 func _physics_process(delta: float) -> void:
 	_collision_cooldown = maxf(0.0, _collision_cooldown - delta)
 	_steering_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
@@ -85,7 +80,7 @@ func _ensure_input_actions() -> void:
 			InputMap.add_action(action)
 		for keycode: int in key_map[action]:
 			var event := InputEventKey.new()
-			event.physical_keycode = keycode
+			event.physical_keycode = keycode as Key
 			if not InputMap.action_has_event(action, event):
 				InputMap.action_add_event(action, event)
 

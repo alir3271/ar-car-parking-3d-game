@@ -50,6 +50,12 @@ func _build_hud() -> void:
 	_add_action_button("BRAKE", "brake", Vector2(0.78, 0.76), Vector2(104, 104))
 	_add_action_button("GAS", "accelerate", Vector2(0.89, 0.60), Vector2(104, 104))
 
+func _label(text: String, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	return label
+
 func _add_action_button(caption: String, action: String, anchor: Vector2, dimensions: Vector2) -> void:
 	var button := Button.new()
 	button.text = caption
