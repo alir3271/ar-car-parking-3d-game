@@ -5,11 +5,16 @@ signal pause_requested
 var _time_label: Label
 var _collision_label: Label
 var _speed_label: Label
+var _held_actions: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hud()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PREDELETE:
+		_release_all_actions()
 
 func update_status(elapsed: float, collisions: int, speed_kph: float) -> void:
 	_time_label.text = "TIME  %05.1f" % elapsed
@@ -55,12 +60,19 @@ func _add_action_button(caption: String, action: String, anchor: Vector2, dimens
 	button.offset_right = dimensions.x
 	button.offset_bottom = dimensions.y
 	button.add_theme_font_size_override("font_size", 22)
-	button.button_down.connect(func(): Input.action_press(action))
-	button.button_up.connect(func(): Input.action_release(action))
+	button.button_down.connect(_press_action.bind(action))
+	button.button_up.connect(_release_action.bind(action))
 	add_child(button)
 
-func _label(text: String, font_size: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
-	return label
+func _press_action(action: String) -> void:
+	_held_actions[action] = true
+	Input.action_press(action)
+
+func _release_action(action: String) -> void:
+	_held_actions.erase(action)
+	Input.action_release(action)
+
+func _release_all_actions() -> void:
+	for action: String in _held_actions:
+		Input.action_release(action)
+	_held_actions.clear()

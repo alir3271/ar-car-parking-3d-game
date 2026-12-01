@@ -60,7 +60,7 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 55.0
 	add_child(sun)
-	_add_box("Asphalt", Vector3(0.0, -0.3, 0.0), Vector3(30.0, 0.6, 38.0), Color(0.24, 0.26, 0.28))
+	_add_box("Asphalt", Vector3(0.0, -0.3, 0.0), Vector3(30.0, 0.6, 38.0), Color(0.24, 0.26, 0.28), false)
 	_add_box("NorthWall", Vector3(0.0, 0.8, -18.5), Vector3(30.0, 1.6, 0.6), Color(0.62, 0.64, 0.67))
 	_add_box("SouthWall", Vector3(0.0, 0.8, 18.5), Vector3(30.0, 1.6, 0.6), Color(0.62, 0.64, 0.67))
 	_add_box("WestWall", Vector3(-14.7, 0.8, 0.0), Vector3(0.6, 1.6, 38.0), Color(0.62, 0.64, 0.67))
@@ -78,9 +78,11 @@ func _build_environment() -> void:
 	_add_tree(Vector3(10.5, 0.0, 10.0))
 	_add_streetlight(Vector3(6.5, 0.0, 14.0))
 
-func _add_box(label: String, position: Vector3, dimensions: Vector3, color: Color) -> void:
+func _add_box(label: String, position: Vector3, dimensions: Vector3, color: Color, count_collision: bool = true) -> void:
 	var obstacle := StaticBody3D.new()
 	obstacle.name = label
+	if count_collision:
+		obstacle.add_to_group("parking_obstacles")
 	obstacle.position = position
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -107,6 +109,7 @@ func _add_marking(position: Vector3, dimensions: Vector3, color: Color = Color.W
 func _add_cone(position: Vector3) -> void:
 	var cone := StaticBody3D.new()
 	cone.name = "TrafficCone"
+	cone.add_to_group("parking_obstacles")
 	cone.position = position
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
@@ -129,6 +132,7 @@ func _add_cone(position: Vector3) -> void:
 func _add_parked_car(position: Vector3, color: Color) -> void:
 	var parked := StaticBody3D.new()
 	parked.name = "ParkedVehicle"
+	parked.add_to_group("parking_obstacles")
 	parked.position = position
 	var body := MeshInstance3D.new()
 	var body_mesh := BoxMesh.new()
@@ -213,6 +217,7 @@ func _toggle_pause() -> void:
 
 func _finish(success: bool, message: String) -> void:
 	_finished = true
+	get_tree().paused = true
 	_show_overlay(message, success)
 
 func _show_overlay(message: String, success: bool) -> void:
@@ -246,12 +251,7 @@ func _show_overlay(message: String, success: bool) -> void:
 	retry.text = "RETRY"
 	retry.pressed.connect(_restart)
 	column.add_child(retry)
-	if success:
-		var next := Button.new()
-		next.text = "NEXT LEVEL (Stage 3)"
-		next.disabled = true
-		column.add_child(next)
-	else:
+	if not success:
 		var resume := Button.new()
 		resume.text = "RESUME"
 		resume.pressed.connect(_toggle_pause)

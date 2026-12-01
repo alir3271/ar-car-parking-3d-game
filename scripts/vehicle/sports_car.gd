@@ -26,33 +26,41 @@ func _physics_process(delta: float) -> void:
 	var throttle := Input.get_action_strength("accelerate")
 	var reverse := Input.get_action_strength("reverse")
 	var brake := Input.get_action_strength("brake")
-
-	if throttle > 0.0:
-		forward_speed = move_toward(forward_speed, maximum_forward_speed, acceleration * throttle * delta)
-	elif reverse > 0.0:
-		forward_speed = move_toward(forward_speed, -maximum_reverse_speed, reverse_acceleration * reverse * delta)
-	elif brake > 0.0:
-		forward_speed = move_toward(forward_speed, 0.0, braking_rate * brake * delta)
-	else:
-		forward_speed = move_toward(forward_speed, 0.0, rolling_drag * delta)
-
-	var steering_scale := clampf(absf(forward_speed) / 2.0, 0.18, 1.0)
-	var travel_direction := -1.0 if forward_speed < 0.0 else 1.0
-	rotate_y(-_steering_input * steering_rate * steering_scale * travel_direction * delta)
+	forward_speed = calculate_speed(forward_speed, throttle, reverse, brake, delta, acceleration, reverse_acceleration, braking_rate, rolling_drag, maximum_forward_speed, maximum_reverse_speed)
+	rotate_y(steering_rotation(_steering_input, forward_speed, steering_rate, delta))
 	velocity = -global_transform.basis.z * forward_speed
 	velocity.y -= 24.0 * delta
 	move_and_slide()
 
-	if get_slide_collision_count() > 0 and _collision_cooldown <= 0.0:
-		_collision_cooldown = 0.65
-		forward_speed = 0.0
+	if _collision_cooldown <= 0.0:
 		for index in get_slide_collision_count():
 			var hit := get_slide_collision(index)
-			if hit.get_collider() is StaticBody3D:
+			var collider := hit.get_collider()
+			if is_countable_obstacle(collider):
+				_collision_cooldown = 0.65
+				forward_speed = 0.0
 				collided.emit()
 				break
-
 	_update_wheels(delta)
+
+static func calculate_speed(current: float, throttle: float, reverse: float, brake: float, delta: float, forward_accel: float, reverse_accel: float, brake_rate: float, drag: float, max_forward: float, max_reverse: float) -> float:
+	if throttle > 0.0:
+		current = move_toward(current, max_forward, forward_accel * clampf(throttle, 0.0, 1.0) * delta)
+	elif reverse > 0.0:
+		current = move_toward(current, -max_reverse, reverse_accel * clampf(reverse, 0.0, 1.0) * delta)
+	elif brake > 0.0:
+		current = move_toward(current, 0.0, brake_rate * clampf(brake, 0.0, 1.0) * delta)
+	else:
+		current = move_toward(current, 0.0, drag * delta)
+	return clampf(current, -max_reverse, max_forward)
+
+static func steering_rotation(steering_input: float, speed: float, rate: float, delta: float) -> float:
+	var steering_scale := clampf(absf(speed) / 2.0, 0.18, 1.0)
+	var travel_direction := -1.0 if speed < 0.0 else 1.0
+	return -clampf(steering_input, -1.0, 1.0) * rate * steering_scale * travel_direction * delta
+
+static func is_countable_obstacle(collider: Object) -> bool:
+	return collider is Node and collider.is_in_group("parking_obstacles")
 
 func get_speed_kph() -> float:
 	return absf(forward_speed) * 3.6
@@ -62,6 +70,7 @@ func reset_car(world_position: Vector3, heading: float) -> void:
 	global_rotation = Vector3(0.0, heading, 0.0)
 	velocity = Vector3.ZERO
 	forward_speed = 0.0
+	_collision_cooldown = 0.0
 
 func _ensure_input_actions() -> void:
 	var key_map := {
