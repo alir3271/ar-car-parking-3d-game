@@ -2,6 +2,8 @@ extends Control
 
 signal pause_requested
 
+const DRIVING_ACTIONS: Array[String] = ["steer_left", "steer_right", "accelerate", "brake", "reverse"]
+
 var _time_label: Label
 var _collision_label: Label
 var _speed_label: Label
@@ -71,14 +73,23 @@ func _add_action_button(caption: String, action: String, anchor: Vector2, dimens
 	add_child(button)
 
 func _press_action(action: String) -> void:
+	if not _is_driving_action(action) or not InputMap.has_action(action):
+		return
 	_held_actions[action] = true
 	Input.action_press(action)
 
 func _release_action(action: String) -> void:
+	if not _held_actions.has(action):
+		return
 	_held_actions.erase(action)
-	Input.action_release(action)
+	if InputMap.has_action(action):
+		Input.action_release(action)
 
 func _release_all_actions() -> void:
 	for action: String in _held_actions:
-		Input.action_release(action)
+		if InputMap.has_action(action):
+			Input.action_release(action)
 	_held_actions.clear()
+
+func _is_driving_action(action: String) -> bool:
+	return action in DRIVING_ACTIONS

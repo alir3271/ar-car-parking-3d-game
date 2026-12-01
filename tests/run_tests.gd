@@ -2,19 +2,36 @@ extends SceneTree
 
 const ParkingRules = preload("res://scripts/gameplay/parking_validation.gd")
 const CarScript = preload("res://scripts/vehicle/sports_car.gd")
+const HudScript = preload("res://scripts/ui/game_hud.gd")
+const REQUIRED_ACTIONS: Array[String] = ["steer_left", "steer_right", "accelerate", "brake", "reverse"]
 
 func _initialize() -> void:
 	var failures: Array[String] = []
+	_test_input_action_registration(failures)
+	_test_hud_action_contract(failures)
 	_test_parking_rules(failures)
 	_test_vehicle_dynamics(failures)
 	_test_collision_filter(failures)
 	if failures.is_empty():
-		print("PASS: all parking validation, vehicle dynamics, and collision filter assertions")
+		print("PASS: input registration, HUD action contract, parking validation, vehicle dynamics, and collision filter assertions")
 		quit(0)
 	else:
 		for failure: String in failures:
 			printerr("FAIL: " + failure)
 		quit(1)
+
+func _test_input_action_registration(failures: Array[String]) -> void:
+	var car := CarScript.new()
+	car._ensure_input_actions()
+	for action: String in REQUIRED_ACTIONS:
+		_check(failures, "InputMap registers %s" % action, InputMap.has_action(action))
+		_check(failures, "InputMap has keyboard mapping for %s" % action, not InputMap.action_get_events(action).is_empty())
+	car.free()
+
+func _test_hud_action_contract(failures: Array[String]) -> void:
+	for action: String in REQUIRED_ACTIONS:
+		_check(failures, "HUD permits action %s" % action, action in HudScript.DRIVING_ACTIONS)
+	_check(failures, "HUD rejects unknown action names", not HudScript.DRIVING_ACTIONS.has("ui_right"))
 
 func _test_parking_rules(failures: Array[String]) -> void:
 	_check(failures, "aligned stationary car parks", ParkingRules.is_parked(Vector3(0, 0, -10), 0.0, Vector3(0, 0, -10), 0.0, 0.0))

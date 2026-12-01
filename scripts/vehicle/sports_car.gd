@@ -3,6 +3,14 @@ class_name SportsCar
 
 signal collided
 
+const DRIVING_ACTIONS := {
+	"steer_left": [KEY_A, KEY_LEFT],
+	"steer_right": [KEY_D, KEY_RIGHT],
+	"accelerate": [KEY_W, KEY_UP],
+	"brake": [KEY_S, KEY_DOWN],
+	"reverse": [KEY_R],
+}
+
 @export var acceleration := 9.0
 @export var reverse_acceleration := 6.0
 @export var braking_rate := 16.0
@@ -14,13 +22,19 @@ signal collided
 var forward_speed := 0.0
 var _collision_cooldown := 0.0
 var _steering_input := 0.0
+var _missing_action_reported := false
+
+func _ready() -> void:
+	_ensure_input_actions()
+	_build_visuals()
+	_build_camera()
 
 func _physics_process(delta: float) -> void:
 	_collision_cooldown = maxf(0.0, _collision_cooldown - delta)
-	_steering_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
-	var throttle := Input.get_action_strength("accelerate")
-	var reverse := Input.get_action_strength("reverse")
-	var brake := Input.get_action_strength("brake")
+	_steering_input = _safe_action_strength("steer_right") - _safe_action_strength("steer_left")
+	var throttle := _safe_action_strength("accelerate")
+	var reverse := _safe_action_strength("reverse")
+	var brake := _safe_action_strength("brake")
 	forward_speed = calculate_speed(forward_speed, throttle, reverse, brake, delta, acceleration, reverse_acceleration, braking_rate, rolling_drag, maximum_forward_speed, maximum_reverse_speed)
 	rotate_y(steering_rotation(_steering_input, forward_speed, steering_rate, delta))
 	velocity = -global_transform.basis.z * forward_speed
@@ -68,21 +82,24 @@ func reset_car(world_position: Vector3, heading: float) -> void:
 	_collision_cooldown = 0.0
 
 func _ensure_input_actions() -> void:
-	var key_map := {
-		"steer_left": [KEY_A, KEY_LEFT],
-		"steer_right": [KEY_D, KEY_RIGHT],
-		"accelerate": [KEY_W, KEY_UP],
-		"brake": [KEY_S, KEY_DOWN],
-		"reverse": [KEY_R],
-	}
-	for action: String in key_map:
+	for action: String in DRIVING_ACTIONS:
 		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-		for keycode: int in key_map[action]:
+			InputMap.add_action(action, 0.2)
+		for keycode: Key in DRIVING_ACTIONS[action]:
 			var event := InputEventKey.new()
-			event.physical_keycode = keycode as Key
+			event.physical_keycode = keycode
 			if not InputMap.action_has_event(action, event):
 				InputMap.action_add_event(action, event)
+
+func _safe_action_strength(action: String) -> float:
+	if not InputMap.has_action(action):
+		if not _missing_action_reported:
+			push_warning("Missing driving input action '%s'; restoring required InputMap actions." % action)
+			_missing_action_reported = true
+		_ensure_input_actions()
+		if not InputMap.has_action(action):
+			return 0.0
+	return Input.get_action_strength(action)
 
 func _build_visuals() -> void:
 	var body_material := _material(Color(0.78, 0.075, 0.055), 0.28, 0.22)
